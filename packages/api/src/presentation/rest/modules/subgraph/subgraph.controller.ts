@@ -291,7 +291,7 @@ export class SubgraphController extends BaseController {
     summary: 'Set scenario property for a subgraph (Audio/Voice)',
     description:
       'Triggers a 4–7 step cascade. Returns a mutation log of properties and module CKVs added/removed.',
-    requestDto: PropertySummaryDto,
+    requestDto: ParameterSummaryDto,
     responses: [
       {
         status: HttpStatus.OK,
@@ -310,7 +310,7 @@ export class SubgraphController extends BaseController {
   })
   async setSubgraphScenario(
     @Param('subgraphSystemId', ParseIntPipe) subgraphSystemId: number,
-    @Body() dto: PropertySummaryDto,
+    @Body() dto: ParameterSummaryDto,
     @ArcSession() session: ActiveSession,
   ): Promise<ApiResult<UpdateScenarioResponseDto>> {
     const result = await this.commandBus.execute<ScenarioChangeDto>(
@@ -338,7 +338,7 @@ export class SubgraphController extends BaseController {
   @ApiDocumentationWithExample({
     summary:
       'Set VSID for a subgraph — propagates via BFS to all connected subgraphs',
-    requestDto: PropertySummaryDto,
+    requestDto: ParameterSummaryDto,
     responses: [
       {
         status: HttpStatus.OK,
@@ -357,7 +357,7 @@ export class SubgraphController extends BaseController {
   })
   async setSubgraphVsid(
     @Param('subgraphSystemId', ParseIntPipe) subgraphSystemId: number,
-    @Body() dto: PropertySummaryDto,
+    @Body() dto: ParameterSummaryDto,
     @ArcSession() session: ActiveSession,
   ): Promise<ApiResult<UpdateVsidResponseDto>> {
     const result = await this.commandBus.execute<VsidUpdateDto>(
@@ -423,20 +423,26 @@ export class SubgraphController extends BaseController {
 
   /**
    * Replace a low-cascading subgraph property.
-   * Returns 400 if body systemId maps to a reserved property (scenario or VSID).
+   * Returns 400 for a reserved property (scenario, VSID, or ASoC).
    */
-  @Put('/:subgraphSystemId/properties')
+  @Put('/:subgraphSystemId/properties/:propertySystemId')
   @ApiParam({
     name: 'subgraphSystemId',
     required: true,
     type: String,
     description: 'System id of a subgraph',
   })
+  @ApiParam({
+    name: 'propertySystemId',
+    required: true,
+    type: String,
+    description: 'System id of the property',
+  })
   @UseGuards(SessionGuard)
   @ApiDocumentationWithExample({
     summary: 'Replace a low-cascading subgraph property',
     description:
-      'Returns 400 if body systemId maps to a reserved property (scenario or VSID) — use the dedicated PUT endpoint instead.',
+      'Returns 400 if propertySystemId maps to a reserved property (scenario, VSID, ASoC) — use the dedicated PUT endpoint instead.',
     requestDto: PropertySummaryDto,
     responses: [
       {
@@ -461,11 +467,11 @@ export class SubgraphController extends BaseController {
   async putSubgraphProperty(
     @Param('projectId') projectId: string,
     @Param('subgraphSystemId', ParseIntPipe) subgraphSystemId: number,
+    @Param('propertySystemId', ParseIntPipe) propertySystemId: number,
     @Body() dto: PropertySummaryDto,
     @ArcSession() session: ActiveSession,
     @ClientId() clientId: string,
   ): Promise<ApiResult<PropertyResponseDto>> {
-    const propertySystemId = Number(dto.systemId);
     await this.commandBus.execute<void>(
       new SetSubgraphPropertyCommand(
         subgraphSystemId,

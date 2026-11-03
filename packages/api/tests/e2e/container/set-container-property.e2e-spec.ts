@@ -415,13 +415,10 @@ function toPropertyWriteElement(element: any): PropertyWriteElement {
   };
 }
 
-function createPropertyUpdateRequest(
-  property: {systemId: unknown; propertyName: unknown},
-  elements: any[],
-): {systemId: string; name: string; elements: PropertyWriteElement[]} {
+function createPropertyUpdateRequest(elements: any[]): {
+  elements: PropertyWriteElement[];
+} {
   return {
-    systemId: String(property.systemId),
-    name: String(property.propertyName),
     elements: elements.map(toPropertyWriteElement),
   };
 }
@@ -429,13 +426,14 @@ function createPropertyUpdateRequest(
 function propertyWriteUrl(
   projectId: string,
   containerSystemId: string | number,
+  propertySystemId: string | number,
 ): string {
-  return `/arc-api/v1/projects/${projectId}/containers/${containerSystemId}/properties`;
+  return `/arc-api/v1/projects/${projectId}/containers/${containerSystemId}/properties/${propertySystemId}`;
 }
 
 // ── suite ─────────────────────────────────────────────────────────────────────
 
-describe('E2E: PUT /arc-api/v1/projects/:projectId/containers/:containerSystemId/properties', () => {
+describe('E2E: PUT /arc-api/v1/projects/:projectId/containers/:containerSystemId/properties/:propertySystemId', () => {
   let app: INestApplication;
   let httpServer: unknown;
   let authToken: string;
@@ -498,14 +496,9 @@ describe('E2E: PUT /arc-api/v1/projects/:projectId/containers/:containerSystemId
     await endSession(httpServer, authToken, projectId);
 
     const res = await request(httpServer as Parameters<typeof request>[0])
-      .put(propertyWriteUrl(projectId, containerSystemId))
+      .put(propertyWriteUrl(projectId, containerSystemId, propertySystemId))
       .set('Authorization', `Bearer ${authToken}`)
-      .send(
-        createPropertyUpdateRequest(
-          {systemId: propertySystemId, propertyName: 'Property'},
-          [],
-        ),
-      )
+      .send(createPropertyUpdateRequest([]))
       .timeout(30_000);
 
     expect(res.status).toBe(403);
@@ -522,14 +515,9 @@ describe('E2E: PUT /arc-api/v1/projects/:projectId/containers/:containerSystemId
       return;
     }
     const res = await request(httpServer as Parameters<typeof request>[0])
-      .put(propertyWriteUrl(projectId, 999999999))
+      .put(propertyWriteUrl(projectId, 999999999, propertySystemId))
       .set('Authorization', `Bearer ${authToken}`)
-      .send(
-        createPropertyUpdateRequest(
-          {systemId: propertySystemId, propertyName: 'Property'},
-          [],
-        ),
-      )
+      .send(createPropertyUpdateRequest([]))
       .timeout(30_000);
 
     expect(res.status).toBe(404);
@@ -543,14 +531,9 @@ describe('E2E: PUT /arc-api/v1/projects/:projectId/containers/:containerSystemId
       return;
     }
     const res = await request(httpServer as Parameters<typeof request>[0])
-      .put(propertyWriteUrl(projectId, containerSystemId))
+      .put(propertyWriteUrl(projectId, containerSystemId, 999999999))
       .set('Authorization', `Bearer ${authToken}`)
-      .send(
-        createPropertyUpdateRequest(
-          {systemId: '999999999', propertyName: 'Property'},
-          [],
-        ),
-      )
+      .send(createPropertyUpdateRequest([]))
       .timeout(30_000);
 
     expect(res.status).toBe(404);
@@ -564,35 +547,36 @@ describe('E2E: PUT /arc-api/v1/projects/:projectId/containers/:containerSystemId
       return;
     }
     const res = await request(httpServer as Parameters<typeof request>[0])
-      .put(propertyWriteUrl(projectId, containerSystemId))
+      .put(propertyWriteUrl(projectId, containerSystemId, propertySystemId))
       .set('Authorization', `Bearer ${authToken}`)
       .send(
-        createPropertyUpdateRequest(
-          {systemId: propertySystemId, propertyName: 'Property'},
-          [
-            {
-              type: 'NOT_A_VALID_ELEMENT_TYPE',
-              name: 'bad',
-              value: -99999999999,
-            },
-          ],
-        ),
+        createPropertyUpdateRequest([
+          {
+            type: 'NOT_A_VALID_ELEMENT_TYPE',
+            name: 'bad',
+            value: -99999999999,
+          },
+        ]),
       )
       .timeout(30_000);
 
     expect(res.status).toBe(400);
   }, 60_000);
 
-  it('returns 400 when systemId is missing from a property write body', async () => {
+  it('returns 400 when the request repeats property identity from the URL', async () => {
     if (!projectId || !containerSystemId || !propertySystemId) {
       console.warn('No fixture data - skipping');
       return;
     }
 
     const res = await request(httpServer as Parameters<typeof request>[0])
-      .put(propertyWriteUrl(projectId, containerSystemId))
+      .put(propertyWriteUrl(projectId, containerSystemId, propertySystemId))
       .set('Authorization', `Bearer ${authToken}`)
-      .send({elements: []})
+      .send({
+        elements: [],
+        name: 'Property',
+        systemId: String(propertySystemId),
+      })
       .timeout(30_000);
 
     expect(res.status).toBe(400);
@@ -623,23 +607,23 @@ describe('E2E: PUT /arc-api/v1/projects/:projectId/containers/:containerSystemId
     }
 
     const res = await request(httpServer as Parameters<typeof request>[0])
-      .put(propertyWriteUrl(projectId, capabilityProperty.containerSystemId))
+      .put(
+        propertyWriteUrl(
+          projectId,
+          capabilityProperty.containerSystemId,
+          capabilityProperty.propertySystemId,
+        ),
+      )
       .set('Authorization', `Bearer ${authToken}`)
       .send(
-        createPropertyUpdateRequest(
+        createPropertyUpdateRequest([
+          {type: 'ConfigElement', name: 'count', value: 1},
           {
-            systemId: capabilityProperty.propertySystemId,
-            propertyName: 'Capability list',
+            type: 'ConfigElement',
+            name: 'capabilityId_0',
+            value: 0xffffffff,
           },
-          [
-            {type: 'ConfigElement', name: 'count', value: 1},
-            {
-              type: 'ConfigElement',
-              name: 'capabilityId_0',
-              value: 0xffffffff,
-            },
-          ],
-        ),
+        ]),
       )
       .timeout(30_000);
 
@@ -685,9 +669,15 @@ describe('E2E: PUT /arc-api/v1/projects/:projectId/containers/:containerSystemId
     const existingElements: any[] = getRes.body?.data?.elements ?? [];
 
     const setRes = await request(httpServer as Parameters<typeof request>[0])
-      .put(propertyWriteUrl(projectId, containerSystemId))
+      .put(
+        propertyWriteUrl(
+          projectId,
+          containerSystemId,
+          capabilityPropertySystemId,
+        ),
+      )
       .set('Authorization', `Bearer ${authToken}`)
-      .send(createPropertyUpdateRequest(getRes.body.data, existingElements))
+      .send(createPropertyUpdateRequest(existingElements))
       .timeout(30_000);
 
     expect(setRes.status).toBe(200);
@@ -738,14 +728,15 @@ describe('E2E: PUT /arc-api/v1/projects/:projectId/containers/:containerSystemId
     }
 
     const setRes = await request(httpServer as Parameters<typeof request>[0])
-      .put(propertyWriteUrl(projectId, emptyContainer.containerSystemId))
-      .set('Authorization', `Bearer ${authToken}`)
-      .send(
-        createPropertyUpdateRequest(
-          getRes.body.data,
-          getRes.body?.data?.elements ?? [],
+      .put(
+        propertyWriteUrl(
+          projectId,
+          emptyContainer.containerSystemId,
+          emptyContainer.propertySystemId,
         ),
       )
+      .set('Authorization', `Bearer ${authToken}`)
+      .send(createPropertyUpdateRequest(getRes.body?.data?.elements ?? []))
       .timeout(30_000);
 
     expect(setRes.status).toBe(200);
@@ -793,9 +784,9 @@ describe('E2E: PUT /arc-api/v1/projects/:projectId/containers/:containerSystemId
     );
 
     const setRes = await request(httpServer as Parameters<typeof request>[0])
-      .put(propertyWriteUrl(projectId, containerSystemId))
+      .put(propertyWriteUrl(projectId, containerSystemId, heapPropertySystemId))
       .set('Authorization', `Bearer ${authToken}`)
-      .send(createPropertyUpdateRequest(getRes.body.data, elements))
+      .send(createPropertyUpdateRequest(elements))
       .timeout(30_000);
 
     expect(setRes.status).toBe(200);
@@ -840,9 +831,9 @@ describe('E2E: PUT /arc-api/v1/projects/:projectId/containers/:containerSystemId
     );
 
     const setRes = await request(httpServer as Parameters<typeof request>[0])
-      .put(propertyWriteUrl(projectId, containerSystemId))
+      .put(propertyWriteUrl(projectId, containerSystemId, heapPropertySystemId))
       .set('Authorization', `Bearer ${authToken}`)
-      .send(createPropertyUpdateRequest(getRes.body.data, elements))
+      .send(createPropertyUpdateRequest(elements))
       .timeout(30_000);
 
     expect(setRes.status).toBe(200);
@@ -1007,9 +998,15 @@ describe('E2E: PUT /arc-api/v1/projects/:projectId/containers/:containerSystemId
     }
 
     const setRes = await request(httpServer as Parameters<typeof request>[0])
-      .put(propertyWriteUrl(projectId, genericProperty.containerSystemId))
+      .put(
+        propertyWriteUrl(
+          projectId,
+          genericProperty.containerSystemId,
+          genericProperty.propertySystemId,
+        ),
+      )
       .set('Authorization', `Bearer ${authToken}`)
-      .send(createPropertyUpdateRequest(getRes.body.data, updated.elements))
+      .send(createPropertyUpdateRequest(updated.elements))
       .timeout(30_000);
 
     expect(setRes.status).toBe(200);

@@ -4,22 +4,16 @@
  */
 
 import {ApiProperty} from '@nestjs/swagger';
-import {IsArray, IsNotEmpty, IsString} from 'class-validator';
+import {IsArray} from 'class-validator';
 import {createZodDto} from 'nestjs-zod';
 import {
-  PropertySummaryDtoSchema,
+  UpdatePropertyRequestDtoSchema,
   type ParameterElementSummaryDto,
 } from '@arc/core';
 
-export class PropertySummaryDto extends createZodDto(PropertySummaryDtoSchema) {
-  @ApiProperty({
-    description: 'System identifier of the property to update',
-    type: String,
-  })
-  @IsNotEmpty()
-  @IsString()
-  systemId!: string;
-
+export class PropertySummaryDto extends createZodDto(
+  UpdatePropertyRequestDtoSchema,
+) {
   @ApiProperty({
     description: 'Elements to write',
     type: 'array',
