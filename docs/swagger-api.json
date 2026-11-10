@@ -17001,10 +17001,6 @@
       "PropertySummaryDto": {
         "type": "object",
         "properties": {
-          "systemId": {
-            "type": "string",
-            "description": "System identifier of the property to update"
-          },
           "elements": {
             "type": "array",
             "items": {
@@ -17024,7 +17020,6 @@
           }
         },
         "required": [
-          "systemId",
           "elements"
         ]
       },
